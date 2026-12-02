@@ -156,16 +156,15 @@ export async function makePot(makeMo = false) {
     log("update-po — .pot unchanged, .po files skipped", "i");
   }
   if (makeMo) {
-    if (poChanged) {
-      await wpCliI18n(["make-mo", config.languagesDir], "make-mo");
-    } else {
-      log("make-mo — no .po changes, skipped", "w");
-    }
+    // Always compile .mo files for the GitHub release: the self-updater
+    // ships translations, and .mo must exist even when no .po changed
+    // (missing/stale .mo on disk would silently drop translations).
+    await wpCliI18n(["make-mo", config.languagesDir], "make-mo");
   }
   const parts = [
     potChanged ? potFile : null,
     poChanged ? `${poChanged} .po updated` : null,
-    makeMo && poChanged ? ".mo compiled" : null,
+    makeMo ? ".mo compiled" : null,
   ].filter(Boolean);
   log(parts.length ? `i18n — ${parts.join(" + ")}` : "i18n — up to date", "s");
 }

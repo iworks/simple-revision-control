@@ -68,7 +68,9 @@ Copyright (c) {year}\n * Licensed {license} */`; minified JS uses the same
 4. **js** — ordered concat with the concat banner → `admin.js`; terser +
    min banner → `admin.min.js`;
 5. **i18n** — wp-cli `i18n make-pot` → `languages/simple-revision-control.pot`,
-   then `i18n update-po` per existing `.po`; `make-mo` only in `build:github`;
+   then `i18n update-po` per existing `.po`; `make-mo` **always** runs in
+   `build:github` (even with no `.po` changes — the GitHub release must
+   always carry fresh `.mo` files);
 6. **zip** — staging copy → placeholder replacement → `release/{flavor}/{version}/{name}/`
    → `release/{flavor}/{name}.zip`;
 7. done — progress bar + total time; any failure prints `BUILD FAILED` and exits 1.
@@ -115,7 +117,8 @@ The version lives **only** in `package.json`.
 
 - **WordPress.org** (`build:wporg`) → `release/wporg/{version}/{name}/`. Excludes:
   repo meta (`.git*`, `.editorconfig`, `.opencode/`, `bundler/`, `AGENTS.md`,
-  lock files, `wp-cli.phar`, `package.json`, `README.md`, `LICENSE`, tests,
+  lock files, `wp-cli.phar`, `plugin-check.log`, `package.json`, `README.md`,
+  `LICENSE`, tests,
   `release/`, `**/*.map`), `includes/pro/`, asset sources
   (`assets/scripts/src`,
   `assets/styles/frontend`), the GitHub self-updater class
@@ -133,10 +136,10 @@ The version lives **only** in `package.json`.
 - `bun run test` → PHPUnit with `tests/php/phpunit.xml` (uses
   `vendor/bin/phpunit` when present, else global `phpunit`).
 - **Test gate (bun-compile-tests rule):** on Linux every `build`/`build:*`
-  runs the suite as the **first** task and aborts the build on failure.
-  Pipeline runs print a compact summary only; failures print in full.
-- Standalone `bun run test` uses `--testdox`: results grouped by test class
-  with human-readable titles, e.g.
+  runs the suite as the **first** task with **dot-style output** (one dot per
+  test) and **skips the rest of the build on failure** — failures print in
+  full before the abort. Standalone `bun run test` uses
+  `--testdox`: results grouped by test class with human-readable titles, e.g.
   `✔ Bridge AJAX without any authentication: rejected, no query, no deletion`.
 - No WordPress install needed: `tests/php/bootstrap.php` loads the plugin's
   real classes with faithful WP stubs (action-bound nonces, capability-list

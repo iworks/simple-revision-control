@@ -69,7 +69,11 @@ async function build(flavor) {
     // gate the build — a red suite aborts before any compiling/packaging.
     if (process.platform === "linux") {
       bar.tick("test");
-      await test(true);
+      const code = await test(true);
+      if (code !== 0) {
+        log("BUILD FAILED (tests)", "e");
+        process.exit(code);
+      }
     }
     bar.tick("clean");
     await cleanCompiled();
@@ -156,11 +160,12 @@ function dev() {
  * PHPUnit.
  *
  * Standalone runs use --testdox so results appear grouped by class, with
- * each test's human-readable title — the grouped report style from the
- * bun-compile-tests skill. Pipeline runs (quiet) print only a compact
- * summary line; failures always print in full.
+ * each test's human-readable title. Build-gate runs (quiet) use dot-style
+ * output — one dot per test, no per-test lines (bun-compile-tests rule).
+ * A non-zero exit prints the failures in full and the caller stops the build.
  *
- * @param {boolean} quiet Compact output for the build pipeline.
+ * @param {boolean} quiet Compact dot-style output for the build pipeline.
+ * @return {number} PHPUnit exit code.
  */
 async function test(quiet = false) {
   const phpunit = join(root, "vendor/bin/phpunit");
@@ -171,8 +176,8 @@ async function test(quiet = false) {
       "--configuration",
       "tests/php/phpunit.xml",
       "--colors=always",
-      quiet ? "--no-progress" : "--testdox",
-    ],
+      quiet ? "" : "--testdox",
+    ].filter(Boolean),
     "PHPUnit",
     false,
   );
@@ -188,19 +193,29 @@ async function test(quiet = false) {
       "If phpunit is not installed, run `composer install` (dev dependencies).",
       "w",
     );
-    process.exit(result.code);
+    return result.code;
   }
   if (quiet) {
-    // Pipeline: dots block already compact — print only the summary line.
-    const summary = result.stdout
-      .trim()
+    // Dot-style gate: keep only the dots line and the summary. PHPUnit
+    // prints the dots progress on STDERR, the summary on STDOUT.
+    const lines = `${result.stderr}\n${result.stdout}`
       .split("\n")
-      .filter((line) => /^(OK|FAILURES|ERRORS|WARNINGS)/.test(line.trim()));
-    log(`phpunit — ${summary.length ? summary.join(" · ") : "OK"}`, "i");
+      .map((line) => line.replace(/\x1b\[[0-9;]*K/g, ""))
+      .map((line) => line.replace(/\x1b\[[0-9;]*m/g, ""))
+      .map((line) => line.trimEnd())
+      .filter(
+        (line) =>
+          /\.{3,}\s+\d+/.test(line) ||
+          /^(OK|FAILURES|ERRORS|WARNINGS)/.test(line.trim()),
+      );
+    if (lines.length) {
+      console.log(lines.join("\n"));
+    }
   } else if (result.stdout.trim()) {
     console.log(result.stdout.trim());
   }
   log("PHPUnit passed", "s");
+  return 0;
 }
 
 /**

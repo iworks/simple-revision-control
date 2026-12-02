@@ -9,14 +9,14 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-10T17:04:25+00:00\n"
+"POT-Creation-Date: 2026-12-02T06:38:32+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: simple-revision-control\n"
 
 #. Plugin Name of the plugin
 #: simple-revision-control.php
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:655
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:668
 msgid "Simple Revision Control"
 msgstr ""
 
@@ -40,81 +40,81 @@ msgstr ""
 msgid "AUTHOR_URI"
 msgstr ""
 
-#: etc/options.php:12
+#: etc/options.php:13
 msgid "Revisions configuration"
 msgstr ""
 
-#: etc/options.php:13
-#: etc/options.php:22
+#: etc/options.php:14
+#: etc/options.php:23
 msgid "Revisions"
 msgstr ""
 
-#: etc/options.php:27
+#: etc/options.php:28
 msgid "Post"
 msgstr ""
 
-#: etc/options.php:31
-#: etc/options.php:58
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:182
+#: etc/options.php:32
+#: etc/options.php:59
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:189
 msgid "Unlimited revisions"
 msgstr ""
 
-#: etc/options.php:34
-#: etc/options.php:61
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:185
+#: etc/options.php:35
+#: etc/options.php:62
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:192
 msgid "No revisions"
 msgstr ""
 
-#: etc/options.php:37
-#: etc/options.php:64
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:188
+#: etc/options.php:38
+#: etc/options.php:65
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:195
 msgid "Custom number of revisions"
 msgstr ""
 
-#: etc/options.php:54
+#: etc/options.php:55
 msgid "Page"
 msgstr ""
 
-#: etc/options.php:80
+#: etc/options.php:81
 msgid "Info & Tools"
 msgstr ""
 
-#: etc/options.php:84
+#: etc/options.php:85
 msgid "Data"
 msgstr ""
 
-#: etc/options.php:90
-#: etc/options.php:129
+#: etc/options.php:91
+#: etc/options.php:130
 msgid "We are waiting for your message"
 msgstr ""
 
-#: etc/options.php:96
+#: etc/options.php:97
 msgid "I love what I do!"
 msgstr ""
 
-#: etc/options.php:113
+#: etc/options.php:114
 msgid "Below are some links to help spread this plugin to other users"
 msgstr ""
 
-#: etc/options.php:115
+#: etc/options.php:116
 msgid "Give it a five stars on WordPress.org"
 msgstr ""
 
-#: etc/options.php:116
+#: etc/options.php:117
 msgctxt "plugin home page on WordPress.org"
 msgid "https://wordpress.org/plugins/simple-revision-control/"
 msgstr ""
 
-#: etc/options.php:116
+#: etc/options.php:117
 msgid "Link to it so others can easily find it"
 msgstr ""
 
-#: etc/options.php:131
+#: etc/options.php:132
 msgctxt "link to support forum on WordPress.org"
 msgid "https://wordpress.org/support/plugin/simple-revision-control/"
 msgstr ""
 
-#: etc/options.php:131
+#: etc/options.php:132
 msgid "WordPress Help Forum"
 msgstr ""
 
@@ -122,39 +122,39 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:279
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:286
 msgid "Post type name"
 msgstr ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:280
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:287
 msgid "Info"
 msgstr ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:281
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:288
 msgid "Actions"
 msgstr ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:295
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:305
 msgid "This post type does not supports revisions."
 msgstr ""
 
 #. translators: %d number of entries
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:303
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:313
 #, php-format
 msgid "This post type does not supports revisions, but there is %d entry with revisions."
 msgid_plural "This post type does not supports revisions, but there are %d entries with revisions."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:317
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:352
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:475
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:478
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:327
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:362
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:485
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:488
 msgid "Delete revisions"
 msgstr ""
 
 #. translators: %1$s number of revisions, %2$s number of entries
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:328
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:338
 #, php-format
 msgid "There is %2$s with more than %1$d revision."
 msgid_plural "There is %2$s with more than %1$d revisions."
@@ -162,7 +162,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %1$s number of entries
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:337
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:347
 #, php-format
 msgid "%d entry"
 msgid_plural "%d entries"
@@ -170,36 +170,36 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %1$s number of revisions
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:360
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:370
 #, php-format
 msgid "There is no entries with more than %1$d revision."
 msgid_plural "There is no entries with more than %1$d revisions."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:375
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:385
 msgid "There is no limit for this post type."
 msgstr ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:510
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:537
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:523
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:550
 msgid "Something went wrong!"
 msgstr ""
 
 #. translators: %1$s number of deleted revisions
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:620
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:633
 #, php-format
 msgid "All revisions of \"%1$s\" was successful deleted."
 msgstr ""
 
 #. translators: %1$s number of all revisions, %2$d - numnber of deleted revisions
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:623
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:636
 #, php-format
 msgid "%2$d revision of \"%1$s\" was successful deleted"
 msgid_plural "%2$d revisions of \"%1$s\" was successful deleted"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/iworks/simple-revision-control/class-simple-revision-control.php:630
+#: includes/iworks/simple-revision-control/class-simple-revision-control.php:643
 msgid "Unknown"
 msgstr ""
