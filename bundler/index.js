@@ -5,8 +5,11 @@
  * Modes:
  *   dev (default) — watcher, compile on change (no ZIP, no i18n)
  *   compile       — one-shot asset compile (old `grunt` default task)
- *   build         — both flavors: build:github + build:wporg (+ Plugin Check)
+ *   build         — both flavors: build:github + build:wporg
  *   build:wporg   — production build → release/wporg/{name}.zip
+ *   build:github  — production build + .mo → release/github/{name}.zip
+ *   plugin-check  — Plugin Check (PCP) on the built wporg release,
+ *                   full report saved to plugin-check.log
  *   build:github  — production build + .mo → release/github/{name}.zip
  *   make-pot      — translations only (.pot + .po update)
  *   test          — PHPUnit (tests/php/phpunit.xml)
@@ -14,17 +17,12 @@
  */
 
 import { dirname, join, resolve } from "node:path";
-import { existsSync, watch } from "node:fs";
+import { existsSync, watch, writeFileSync } from "node:fs";
 import { executionTime, log } from "./consoleHelpers.mjs";
 import { ProgressBar } from "./progressBar.mjs";
 import { spawnAsync } from "./spawnAsync.mjs";
 import { config } from "./config.mjs";
-import {
-  buildCSS,
-  buildJS,
-  formatSources,
-  cleanCompiled,
-} from "./pipelines.mjs";
+import { buildJS, formatSources, cleanCompiled } from "./pipelines.mjs";
 import { prettierFile } from "./tools.mjs";
 import { makeZip } from "./makeZip.mjs";
 import { makePot } from "./makePot.mjs";
@@ -48,19 +46,12 @@ function printError(error) {
  * One-shot asset compile (CSS + JS).
  *
  * @param {object} options
- * @param {boolean} options.maps Write source maps.
- * @param {boolean} options.strip Strip sourceMappingURL comments.
  * @param {boolean} options.format Run the prettier pass first.
  */
-async function compileAssets({
-  maps = false,
-  strip = true,
-  format = false,
-} = {}) {
+async function compileAssets({ format = false } = {}) {
   if (format) {
     await formatSources();
   }
-  await buildCSS({ maps, strip });
   await buildJS();
 }
 
@@ -72,24 +63,24 @@ async function compileAssets({
 async function build(flavor) {
   const start = Date.now();
   try {
-    const steps = flavor === "wporg" ? 8 : 7;
+    const steps = 7;
     const bar = new ProgressBar(steps);
+    // bun-compile-tests rule: tests are the FIRST build task on Linux and
+    // gate the build — a red suite aborts before any compiling/packaging.
+    if (process.platform === "linux") {
+      bar.tick("test");
+      await test(true);
+    }
     bar.tick("clean");
     await cleanCompiled();
     bar.tick("prettier");
     await formatSources();
-    bar.tick("css");
-    await buildCSS({ maps: false, strip: true });
     bar.tick("js");
     await buildJS();
     bar.tick("i18n");
     await makePot(flavor === "github");
     bar.tick("zip");
     await makeZip(flavor);
-    if (flavor === "wporg") {
-      bar.tick("plugin-check");
-      await pluginCheck(config.name, config.version);
-    }
     bar.tick("done");
     log(
       `BUILD OK (${flavor}) in ${((Date.now() - start) / 1000).toFixed(2)}s`,
@@ -125,22 +116,19 @@ function dev() {
     timer = null;
     const changed = [...queue];
     queue.clear();
-    const scss = changed.some((f) => f.endsWith(".scss"));
     const js = changed.some(
       (f) => f.startsWith("assets/scripts/src/admin/") && f.endsWith(".js"),
     );
-    if (!scss && !js) {
+    if (!js) {
       return;
     }
     try {
-      if (js) {
-        for (const file of changed.filter(
-          (f) => f.startsWith("assets/scripts/src/admin/") && f.endsWith(".js"),
-        )) {
-          await prettierFile(join(root, file));
-        }
+      for (const file of changed.filter(
+        (f) => f.startsWith("assets/scripts/src/admin/") && f.endsWith(".js"),
+      )) {
+        await prettierFile(join(root, file));
       }
-      await compileAssets({ maps: true, strip: false });
+      await compileAssets();
       log(`dev — rebuilt (${changed.length} changed)`, "s");
     } catch (error) {
       printError(error);
@@ -153,8 +141,7 @@ function dev() {
     }
     const rel = filename.replace(/\\/g, "/");
     const relevant =
-      (rel.startsWith("assets/sass/") && rel.endsWith(".scss")) ||
-      (rel.startsWith("assets/scripts/src/admin/") && rel.endsWith(".js"));
+      rel.startsWith("assets/scripts/src/admin/") && rel.endsWith(".js");
     if (!relevant) {
       return;
     }
@@ -167,23 +154,51 @@ function dev() {
 
 /**
  * PHPUnit.
+ *
+ * Standalone runs use --testdox so results appear grouped by class, with
+ * each test's human-readable title — the grouped report style from the
+ * bun-compile-tests skill. Pipeline runs (quiet) print only a compact
+ * summary line; failures always print in full.
+ *
+ * @param {boolean} quiet Compact output for the build pipeline.
  */
-async function test() {
+async function test(quiet = false) {
+  const phpunit = join(root, "vendor/bin/phpunit");
+  const command = existsSync(phpunit) ? phpunit : "phpunit";
   const result = await spawnAsync(
-    "phpunit",
-    ["--configuration", "tests/php/phpunit.xml", "--colors=always"],
+    command,
+    [
+      "--configuration",
+      "tests/php/phpunit.xml",
+      "--colors=always",
+      quiet ? "--no-progress" : "--testdox",
+    ],
     "PHPUnit",
     false,
   );
-  if (result.stdout.trim()) {
-    console.log(result.stdout.trim());
-  }
   if (result.code !== 0) {
+    // Failures must be visible in full, even in quiet mode.
+    if (result.stdout.trim()) {
+      console.log(result.stdout.trim());
+    }
+    if (result.stderr.trim()) {
+      console.error(result.stderr.trim());
+    }
     log(
-      "If phpunit is not installed, set up a WordPress test environment.",
+      "If phpunit is not installed, run `composer install` (dev dependencies).",
       "w",
     );
     process.exit(result.code);
+  }
+  if (quiet) {
+    // Pipeline: dots block already compact — print only the summary line.
+    const summary = result.stdout
+      .trim()
+      .split("\n")
+      .filter((line) => /^(OK|FAILURES|ERRORS|WARNINGS)/.test(line.trim()));
+    log(`phpunit — ${summary.length ? summary.join(" · ") : "OK"}`, "i");
+  } else if (result.stdout.trim()) {
+    console.log(result.stdout.trim());
   }
   log("PHPUnit passed", "s");
 }
@@ -227,22 +242,46 @@ async function updateLibraries() {
 
 // ─── Mode dispatch ────────────────────────────────────────────────────────────
 
+/**
+ * Standalone Plugin Check (PCP) — runs against the last built wporg release
+ * and saves the full report to plugin-check.log.
+ */
+async function runPluginCheck() {
+  const start = Date.now();
+  const result = await pluginCheck(config.name, config.version);
+  const stamp = new Date().toISOString().replace("T", " ").slice(0, 19);
+  const lines = [
+    `# Plugin Check (PCP) — ${config.name} ${config.version}`,
+    `# ${stamp} — exit ${result.code}, ${result.errors} error(s), ${result.warnings} warning(s)`,
+    "",
+    result.stdout.trim(),
+  ];
+  if (result.stderr.trim()) {
+    lines.push("", "## stderr", "", result.stderr.trim());
+  }
+  writeFileSync(join(root, "plugin-check.log"), lines.join("\n") + "\n");
+  log("plugin-check — log saved to plugin-check.log", "i");
+  log(`plugin-check finished in ${((Date.now() - start) / 1000).toFixed(2)}s`);
+  if (result.code !== 0) {
+    process.exit(result.code);
+  }
+}
+
 const mode = process.argv[2] || "dev";
 
 const modes = {
   dev: () => dev(),
   compile: () =>
-    executionTime("compile", () =>
-      compileAssets({ maps: true, strip: false, format: false }),
-    ),
+    executionTime("compile", () => compileAssets({ format: false })),
   build: async () => {
     await build("github");
     await build("wporg");
   },
   "build:wporg": () => build("wporg"),
   "build:github": () => build("github"),
+  "plugin-check": () => runPluginCheck(),
   "make-pot": () => executionTime("make-pot", () => makePot(false)),
-  test: () => test(),
+  test: (quiet) => test(quiet),
   "update-libs": () => updateLibraries(),
 };
 

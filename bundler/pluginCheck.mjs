@@ -25,7 +25,7 @@ const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
  *
  * @param {string} slug Plugin slug (directory name in the release).
  * @param {string} version Plugin version (staging subdirectory).
- * @return {Promise<{errors: number, warnings: number}>} Result counts.
+ * @return {Promise<{errors: number, warnings: number, code: number, stdout: string, stderr: string}>} Result counts and raw output.
  */
 export async function pluginCheck(slug, version) {
   if (Bun.env.PLUGIN_CHECK_SKIP === "1") {
@@ -60,21 +60,21 @@ export async function pluginCheck(slug, version) {
   cpSync(stagedDir, target, { recursive: true });
   let errors = 0;
   let warnings = 0;
+  const result = await spawnAsync(
+    "php",
+    [
+      "-d",
+      "error_reporting=225",
+      wpCli,
+      "plugin",
+      "check",
+      slug,
+      "--exclude-directories=includes/iworks/options,includes/iworks/rate,includes/iworks/simple-revision-control",
+    ],
+    "wp plugin check",
+    false,
+  );
   try {
-    const result = await spawnAsync(
-      "php",
-      [
-        "-d",
-        "error_reporting=225",
-        wpCli,
-        "plugin",
-        "check",
-        slug,
-        "--exclude-directories=includes/iworks/options,includes/iworks/rate,includes/iworks/simple-revision-control",
-      ],
-      "wp plugin check",
-      false,
-    );
     if (result.code !== 0 && !result.stdout.trim()) {
       const err = new Error(
         `plugin-check — wp plugin check failed with no output (exit ${result.code}):\n${result.stderr.split("\n").filter(Boolean).slice(0, 5).join("\n")}`,
@@ -113,7 +113,13 @@ export async function pluginCheck(slug, version) {
     throw err;
   }
   log("plugin-check — passed", "s");
-  return { errors, warnings };
+  return {
+    errors,
+    warnings,
+    code: result.code,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 /**

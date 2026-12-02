@@ -1,22 +1,13 @@
 /**
- * In-process tool calls — prettier, sass, terser and clean-css APIs.
+ * In-process tool calls — prettier and terser APIs.
  * All dist/source writes are atomic (temp + rename); tool failures are
  * rethrown as friendly one-line errors.
  */
 
 import { dirname, join, relative, resolve } from "node:path";
-import {
-  mkdirSync,
-  renameSync,
-  writeFileSync,
-  existsSync,
-  readdirSync,
-  rmSync,
-} from "node:fs";
+import { mkdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import * as sass from "sass";
 import { minify } from "terser";
-import CleanCSS from "clean-css";
 import * as prettier from "prettier";
 import { log } from "./consoleHelpers.mjs";
 import { config } from "./config.mjs";
@@ -88,74 +79,6 @@ export async function prettierSources(patterns) {
 }
 
 /**
- * Sass — compile one entry file.
- *
- * @param {string}  file  Entry .scss path (absolute or cwd-relative).
- * @param {boolean} maps  Write .map files.
- * @return {{css: string, mapPath: string|null}} Compiled CSS and written map path.
- */
-export function compileSCSS(file, maps = false) {
-  const outRel = relative(join(root, config.sassDir), file).replace(
-    /\.scss$/,
-    ".css",
-  );
-  const outPath = join(root, config.stylesDir, outRel);
-  try {
-    const result = sass.compile(
-      file,
-      maps ? { sourceMap: true, sourceMapIncludeSources: true } : {},
-    );
-    let css = result.css;
-    let mapPath = null;
-    if (maps && result.sourceMap) {
-      mapPath = `${outPath}.map`;
-      writeFileAtomic(mapPath, JSON.stringify(result.sourceMap));
-      css += `/*# sourceMappingURL=${outRel}.map */\n`;
-    }
-    writeFileAtomic(outPath, css);
-    return { css, mapPath };
-  } catch (error) {
-    friendly("sass", file, error);
-  }
-}
-
-/**
- * Compile all SCSS entry points (non-partials) in parallel.
- *
- * @param {boolean} maps Write source maps (dev mode).
- * @return {string[]} Compiled CSS file paths.
- */
-export async function compileSCSSEntries(maps = false) {
-  const sassDir = join(root, config.sassDir);
-  const entries = [];
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.name.endsWith(".scss") && !entry.name.startsWith("_")) {
-        entries.push(full);
-      }
-    }
-  };
-  if (existsSync(sassDir)) {
-    walk(sassDir);
-  }
-  if (!entries.length) {
-    log("sass — no SCSS entry points found in assets/sass", "w");
-    return [];
-  }
-  await Promise.all(entries.map((file) => compileSCSS(file, maps)));
-  return entries.map((file) =>
-    join(
-      root,
-      config.stylesDir,
-      relative(sassDir, file).replace(/\.scss$/, ".css"),
-    ),
-  );
-}
-
-/**
  * Concatenate files with an optional banner and separator.
  *
  * @param {string[]} files  File paths in order.
@@ -191,27 +114,6 @@ export async function minifyJS(code, banner = "") {
     return banner + result.code;
   } catch (error) {
     friendly("terser", "inline", error);
-  }
-}
-
-/**
- * clean-css — minify CSS content.
- *
- * @param {string} css CSS source.
- * @return {string} Minified CSS.
- */
-export function minifyCSS(css) {
-  try {
-    const result = new CleanCSS({
-      level: 1,
-      mergeIntoShorthands: false,
-    }).minify(css);
-    if (result.errors && result.errors.length) {
-      friendly("clean-css", "inline", result.errors[0]);
-    }
-    return result.styles;
-  } catch (error) {
-    friendly("clean-css", "inline", error);
   }
 }
 

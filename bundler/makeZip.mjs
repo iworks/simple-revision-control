@@ -12,6 +12,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
 import archiver from "archiver";
 import { log } from "./consoleHelpers.mjs";
@@ -25,15 +27,52 @@ import { writeFileAtomic } from "./tools.mjs";
 
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
 
+const GUARD = `<?php\n// Silence is golden.\n`;
+
+/**
+ * Recursively collect every directory under root (including root).
+ *
+ * @param {string} dir Absolute directory.
+ * @return {string[]} Directory paths.
+ */
+function listDirs(dir) {
+  const out = [dir];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      out.push(...listDirs(join(dir, entry.name)));
+    }
+  }
+  return out;
+}
+
+/**
+ * Generate an index.php guard ("Silence is golden.") in every staging
+ * directory that lacks one — wp-index-guards rule: guards are generated
+ * after staging, not copied from the source tree.
+ *
+ * @param {string} dir Staging root.
+ * @return {number} Guards written.
+ */
+function indexGuard(dir) {
+  let written = 0;
+  for (const d of listDirs(dir)) {
+    if (!existsSync(join(d, "index.php"))) {
+      writeFileSync(join(d, "index.php"), GUARD);
+      written++;
+    }
+  }
+  return written;
+}
+
 /**
  * Walk a directory, pruning heavyweight excluded dirs (.git, node_modules,
- * .sass-cache) for speed; returns relative paths.
+ * node_modules) for speed; returns relative paths.
  *
  * @param {string} dir Absolute directory.
  * @param {string} base Base for relative paths.
  * @return {string[]} Relative file paths.
  */
-const PRUNE = new Set([".git", "node_modules", ".sass-cache"]);
+const PRUNE = new Set([".git", "node_modules"]);
 function walk(dir, base = dir) {
   const out = [];
   if (!existsSync(dir)) {
@@ -116,6 +155,10 @@ export async function makeZip(flavor) {
     replacePlaceholders(dest);
   }
   log(`makeZip — ${files.length} files staged for ${flavor}`, "i");
+
+  // Generate index.php guards in every staged directory (post-copy, pre-zip).
+  const guards = indexGuard(stagingDir);
+  log(`makeZip — ${guards} index.php guard(s) generated`, "i");
 
   // Zip (level 9), wrapper folder {name}/ inside.
   await new Promise((resolveZip, rejectZip) => {

@@ -18,13 +18,11 @@ export const config = {
   author: pkg.author?.[0] || {},
 
   // Sources.
-  sassDir: "assets/sass",
   jsSrcDir: "assets/scripts/src/admin",
   // Grunt-parity concat order.
   jsFiles: ["delete.js", "options.js"],
 
   // Outputs (paths the PHP code enqueues — never change them).
-  stylesDir: "assets/styles",
   scriptsDir: "assets/scripts",
   jsBundle: "admin.js",
 
@@ -157,8 +155,10 @@ export function copyRules(flavor) {
     { glob: "postcss.config.js", include: false },
     { glob: "webpack.config.js", include: false },
     { glob: "release/**", include: false },
-    { glob: ".sass-cache/**", include: false },
     { glob: "**/tests/**", include: false },
+    { glob: "vendor/**", include: false },
+    { glob: "composer.json", include: false },
+    { glob: "composer.lock", include: false },
     { glob: "LICENSE", include: false },
     { glob: "**/LICENSE", include: false },
     { glob: "**/*.map", include: false },
@@ -182,9 +182,7 @@ export function copyRules(flavor) {
       ? [{ glob: "readme.txt", include: false }]
       : // wporg: no asset sources, no self-updater, no theme integration, no po/mo.
         [
-          { glob: "assets/sass/**", include: false },
           { glob: "assets/scripts/src/**", include: false },
-          { glob: "assets/scss/**", include: false },
           { glob: "assets/styles/frontend/**", include: false },
           {
             glob: "includes/iworks/simple-revision-control/class-simple-revision-control-github.php",

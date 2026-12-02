@@ -1,4 +1,5 @@
 <?php
+defined( 'ABSPATH' ) || exit;
 
 function simple_revision_control_options() {
 	$options = array();

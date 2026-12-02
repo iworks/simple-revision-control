@@ -10,7 +10,7 @@
   deleted (grunt era is over). Node is not required.
 - PHP >= 8.0; `wp-cli.phar` (downloaded on demand by `make-pot`, kept untracked)
   for translations and Plugin Check; PHPUnit for tests (`tests/php/`, may not exist).
-- Prettier, sass, terser and clean-css run **in-process** (`bundler/tools.mjs`) —
+- Prettier and terser run **in-process** (`bundler/tools.mjs`) —
   no CLI spawns per file. Only wp-cli and PHPUnit are child processes.
 - All dist writes are atomic (temp + rename); tool failures print as friendly
   one-liners (`tool — file` + message, no stack trace) and fail the build.
@@ -20,72 +20,74 @@
 
 ## Files (`bundler/`)
 
-| File              | Role                                                                                     |
-| ----------------- | ---------------------------------------------------------------------------------------- |
-| `index.js`        | Modes: `dev` (default) / `compile` / `build` / `build:wporg` / `build:github` / `make-pot` / `test` / `update-libs` |
-| `config.mjs`      | Paths, names (from `package.json`), placeholder patterns, release copy rules per flavor   |
-| `pipelines.mjs`   | CSS (sass → minify) and JS (concat → terser) pipelines, prettier pass, clean              |
-| `tools.mjs`       | In-process APIs (prettier, sass, terser, clean-css), atomic writes, glob helpers          |
-| `makeZip.mjs`     | Staging copy → placeholder replacement → ZIP (archiver, level 9)                          |
-| `makePot.mjs`     | wp-cli i18n: `make-pot` → `update-po` (→ `make-mo` for github)                            |
-| `pluginCheck.mjs` | wporg only: Plugin Check (PCP) on the staged release (see below)                          |
-| `spawnAsync.mjs`  | `child_process.spawn` wrapper with captured output                                        |
-| `consoleHelpers.mjs`, `progressBar.mjs` | Logging, timing, build progress bar                                 |
+| File                                    | Role                                                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `index.js`                              | Modes: `dev` (default) / `compile` / `build` / `build:wporg` / `build:github` / `make-pot` / `test` / `update-libs` |
+| `config.mjs`                            | Paths, names (from `package.json`), placeholder patterns, release copy rules per flavor                             |
+| `pipelines.mjs`                         | JS (concat → terser) pipeline, prettier pass, clean                                                                 |
+| `tools.mjs`                             | In-process APIs (prettier, terser), atomic writes, glob helpers                                                     |
+| `makeZip.mjs`                           | Staging copy → placeholder replacement → ZIP (archiver, level 9)                                                    |
+| `makePot.mjs`                           | wp-cli i18n: `make-pot` → `update-po` (→ `make-mo` for github)                                                      |
+| `pluginCheck.mjs`                       | Plugin Check (PCP) on the staged release, standalone mode (see below)                                               |
+| `spawnAsync.mjs`                        | `child_process.spawn` wrapper with captured output                                                                  |
+| `consoleHelpers.mjs`, `progressBar.mjs` | Logging, timing, build progress bar                                                                                 |
 
 ## Output names (grunt parity — the PHP code enqueues them, never change)
 
 - JS: `assets/scripts/admin.js` + `.min.js` — ordered concat from
   `assets/scripts/src/admin/`: `delete.js`, `options.js` (only files that
   actually exist are concatenated); terser mangle with `jQuery` reserved.
-- CSS: currently no SCSS sources exist (`assets/sass/` is absent); the pipeline
-  compiles every non-`_` entry under `assets/sass/` → `assets/styles/{path}.css`
-  + `.min.css` when any appear.
+- CSS: none — this plugin has no SCSS/CSS sources; no CSS build step exists.
+  (Vendored iWorks libraries ship their own prebuilt CSS under `includes/`.)
 - Banners (grunt parity): concat = `/*! {title} - {version}\n * {homepage}\n *
-  Copyright (c) {year}\n * Licensed {license} */`; minified JS/CSS use the same
+Copyright (c) {year}\n * Licensed {license} */`; minified JS uses the same
   with `Copyright (c) {year};` (note the `;`).
 
 ## Modes (`bun run ...`)
 
-| Command                | Description                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `bun run dev`          | Watcher: `assets/sass/**` → CSS pipeline, `assets/scripts/src/admin/**` → prettier + JS pipeline (200 ms debounce); no ZIP, no i18n |
-| `bun run compile`      | One-shot asset compile with source maps (old `grunt` default task)                            |
-| `bun run build`        | Both flavors back-to-back: github + wporg                                                     |
-| `bun run build:wporg`  | Production → `release/wporg/{name}.zip` + Plugin Check (PCP)                                  |
-| `bun run build:github` | Production + `.mo` → `release/github/{name}.zip`                                              |
-| `bun run make-pot`     | Translations only (`.pot` + `.po` update)                                                     |
-| `bun run update-libs`  | `git pull` on the vendored iWorks libraries (`includes/iworks/options`, `includes/iworks/rate`, `includes/iworks/simple-revision-control`) |
-| `bun run test`         | PHPUnit (`tests/php/phpunit.xml`)                                                             |
-| (env) `DEV_EXIT_AFTER_MS` | Dev mode exits itself after N ms — headless testing                                        |
+| Command                   | Description                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bun run dev`             | Watcher: `assets/scripts/src/admin/**` → prettier + JS pipeline (200 ms debounce); no ZIP, no i18n                                         |
+| `bun run compile`         | One-shot JS compile (old `grunt` default task)                                                                                             |
+| `bun run build`           | Both flavors back-to-back: github + wporg                                                                                                  |
+| `bun run build:wporg`     | Production → `release/wporg/{name}.zip` (no PCP — run `bun run plugin-check` separately)                                                   |
+| `bun run build:github`    | Production + `.mo` → `release/github/{name}.zip`                                                                                           |
+| `bun run plugin-check`    | Plugin Check (PCP) on the built wporg release → full report saved to `plugin-check.log`                                                    |
+| `bun run make-pot`        | Translations only (`.pot` + `.po` update)                                                                                                  |
+| `bun run update-libs`     | `git pull` on the vendored iWorks libraries (`includes/iworks/options`, `includes/iworks/rate`, `includes/iworks/simple-revision-control`) |
+| `bun run test`            | PHPUnit (`tests/php/phpunit.xml`)                                                                                                          |
+| (env) `DEV_EXIT_AFTER_MS` | Dev mode exits itself after N ms — headless testing                                                                                        |
 
-## Build pipeline (`build:*`, 7–8 steps)
+## Build pipeline (`build:*`, 6–7 steps)
 
-1. **clean** — remove built JS (`assets/scripts/*.js`, `*.map`), built CSS
-   (`assets/styles/**/*.css`, `*.map`), `languages/*.mo`;
-2. **prettier** — format sources in place (`assets/scripts/src/**/*.js`,
+1. **test** — Linux only: PHPUnit gates the build (see Tests below);
+2. **clean** — remove built JS (`assets/scripts/*.js`, `*.map`),
+   `languages/*.mo`;
+3. **prettier** — format sources in place (`assets/scripts/src/**/*.js`,
    `bundler/**/*.{js,mjs}`, root `*.js`) — the build rewrites sources by design;
-3. **css** — sass compiles every non-`_` entry under `assets/sass/` (parallel,
-   no maps in build) → `assets/styles/{path}.css` + clean-css `.min.css`
-   (no SCSS entries exist right now — the step warns and no-ops);
 4. **js** — ordered concat with the concat banner → `admin.js`; terser +
    min banner → `admin.min.js`;
 5. **i18n** — wp-cli `i18n make-pot` → `languages/simple-revision-control.pot`,
    then `i18n update-po` per existing `.po`; `make-mo` only in `build:github`;
 6. **zip** — staging copy → placeholder replacement → `release/{flavor}/{version}/{name}/`
    → `release/{flavor}/{name}.zip`;
-7. **plugin-check** (wporg only) — see below;
-8. done — progress bar + total time; any failure prints `BUILD FAILED` and exits 1.
+7. done — progress bar + total time; any failure prints `BUILD FAILED` and exits 1.
+   (Plugin Check is **not** part of the build anymore — run `bun run plugin-check`.)
 
-## Plugin Check (PCP, wporg build step 7)
+## Plugin Check (PCP, standalone mode)
+
+`bun bundler/index.js plugin-check` (or `bun run plugin-check`) — requires a
+prior `build:wporg` (it checks `release/wporg/{version}/{name}`).
 
 `bundler/pluginCheck.mjs` — copies the staged release
 (`release/wporg/{version}/{name}`) into the local WordPress plugins dir
 (parent of the plugin dir; override with `PLUGIN_CHECK_PLUGINS_DIR`) under
 the real slug, runs `wp plugin check <slug>` via `wp-cli.phar` (excluding the
 vendored `includes/iworks/*` submodules), then removes the copy.
-**Fails the build on any ERROR** (warnings are informational).
+**Exits non-zero on any ERROR** (warnings are informational) and saves the
+full report to `plugin-check.log` (gitignored), including stderr on failure.
 Skips gracefully (with a warning) when `wp-cli.phar` or the Plugin Check
-plugin is missing. `PLUGIN_CHECK_SKIP=1` skips the step for one build.
+plugin is missing. `PLUGIN_CHECK_SKIP=1` skips the check.
 After the check (also on a red build), the staged release is **symlinked**
 into the WordPress plugins dir (`wp-content/plugins/simple-revision-control` →
 `dev-simple-revision-control/release/wporg/{version}/simple-revision-control`,
@@ -114,8 +116,8 @@ The version lives **only** in `package.json`.
 - **WordPress.org** (`build:wporg`) → `release/wporg/{version}/{name}/`. Excludes:
   repo meta (`.git*`, `.editorconfig`, `.opencode/`, `bundler/`, `AGENTS.md`,
   lock files, `wp-cli.phar`, `package.json`, `README.md`, `LICENSE`, tests,
-  `release/`, `.sass-cache`, `**/*.map`), `includes/pro/`, asset sources
-  (`assets/sass`, `assets/scripts/src`, `assets/scss`,
+  `release/`, `**/*.map`), `includes/pro/`, asset sources
+  (`assets/scripts/src`,
   `assets/styles/frontend`), the GitHub self-updater class
   (`includes/iworks/simple-revision-control/class-simple-revision-control-github.php`),
   `languages/*.po|*.mo`. `readme.txt` **is** included (required by wp.org).
@@ -128,8 +130,23 @@ The version lives **only** in `package.json`.
 
 ## Tests
 
-- `bun run test` → `phpunit --configuration tests/php/phpunit.xml`.
-  Needs a WordPress test environment (the `tests/` dir may not exist yet).
+- `bun run test` → PHPUnit with `tests/php/phpunit.xml` (uses
+  `vendor/bin/phpunit` when present, else global `phpunit`).
+- **Test gate (bun-compile-tests rule):** on Linux every `build`/`build:*`
+  runs the suite as the **first** task and aborts the build on failure.
+  Pipeline runs print a compact summary only; failures print in full.
+- Standalone `bun run test` uses `--testdox`: results grouped by test class
+  with human-readable titles, e.g.
+  `✔ Bridge AJAX without any authentication: rejected, no query, no deletion`.
+- No WordPress install needed: `tests/php/bootstrap.php` loads the plugin's
+  real classes with faithful WP stubs (action-bound nonces, capability-list
+  `current_user_can()`, throwing `wp_send_json_*`, a recording `$wpdb`).
+- Suites: `SettingsTamperingTest` (wrong/malicious data into settings) and
+  `SecurityBridgeTest` (capability/nonce/SQL-injection bridge attempts).
+- First run needs `composer install` (dev-only `phpunit/phpunit`);
+  `vendor/` and `composer.lock` are gitignored, `composer.json` is committed.
+- The release ZIP excludes `vendor/**`, `composer.json`, `composer.lock`
+  (`bundler/config.mjs`).
 
 ## Runtime quirks / pitfalls (do not fix without approval)
 

@@ -59,9 +59,14 @@ You can set up a number of revisions by post type. Setting in `wp-config.php` fi
 
 == Changelog ==
 
-= 2.2.6 (2026-11-10) =
+= 2.2.6 (2026-xx-xx) =
 * The build system has been migrated from Grunt to Bun.
 * The "Tested up to" value has been updated to WordPress 7.1.
+* Security hardening: added a capability check to the AJAX revisions-deletion handler and an ABSPATH guard in `etc/options.php`.
+* All translations output is now escaped (buttons, JSON error messages, post-type labels).
+* Replaced `filter_input()` with the WordPress-canonical `$_POST`/`$_GET` handling (sanitize + `wp_unslash()`), adding a PHPUnit suite covering settings tampering and security-gate bridging (25 tests).
+* Removed the unused CSS build step — the plugin ships no SCSS/CSS sources.
+* Renamed the bootstrap globals/function (`simple_revision_control_load()`, `simple_revision_control_get_options()`) to comply with the WordPress prefix conventions (Plugin Check warnings).
 
 = 2.2.5 - 2026-07-17 =
 * **Dependencies**: Updated the [iWorks Options](https://github.com/iworks/wordpress-options-class) module to version 3.1.1 and the [iWorks Rate](https://github.com/iworks/iworks-rate) module to version 2.3.2.

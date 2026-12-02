@@ -44,35 +44,42 @@ define( 'SIMPLE_REVISION_CONTROL_PREFIX', 'simple_revision_control_' );
 // require_once dirname(__FILE__).'/includes/common.php';
 
 /**
- * static options
- */
-$base     = dirname( __FILE__ );
-$includes = $base . '/includes';
-
-/**
- * get plugin settings
+ * Load the plugin: includes, options singleton and the main class.
  *
- * @since 1.0.1
+ * Wrapped in a function so the bootstrap never leaks unprefixed
+ * variables into the global scope (Plugin Check: PrefixAllGlobals).
+ *
+ * @since 2.2.6
  */
-include_once $base . '/etc/options.php';
+function simple_revision_control_load() {
+	$base = dirname( __FILE__ );
 
-/**
- * @since 1.0.6
- */
-if ( ! class_exists( 'iworks_options' ) ) {
-	include_once $includes . '/iworks/options/options.php';
+	/**
+	 * get plugin settings
+	 *
+	 * @since 1.0.1
+	 */
+	include_once $base . '/etc/options.php';
+
+	/**
+	 * @since 1.0.6
+	 */
+	if ( ! class_exists( 'iworks_options' ) ) {
+		include_once $base . '/includes/iworks/options/options.php';
+	}
+
+	/**
+	 * load
+	 */
+	require_once $base . '/includes/iworks/simple-revision-control/class-simple-revision-control.php';
+
+	/**
+	 * run
+	 */
+	new iWorks_Simple_Revision_Control;
 }
 
-/**
- * load
- */
-require_once $includes . '/iworks/simple-revision-control/class-simple-revision-control.php';
-
-/**
- * run
- */
-new iWorks_Simple_Revision_Control;
-
+simple_revision_control_load();
 
 /**
  * load options
@@ -80,10 +87,7 @@ new iWorks_Simple_Revision_Control;
  * since 2.6.8
  *
  */
-global $simple_revision_control_options;
-$simple_revision_control_options = null;
-
-function get_simple_revision_control_options() {
+function simple_revision_control_get_options() {
 	global $simple_revision_control_options;
 	if ( is_object( $simple_revision_control_options ) ) {
 		return $simple_revision_control_options;

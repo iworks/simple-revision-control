@@ -19,7 +19,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
  */
 defined( 'ABSPATH' ) || exit;
 
-if ( class_exists( 'iworks_simple_consent_mode_github' ) ) {
+if ( class_exists( 'iworks_simple_revision_control_github' ) ) {
 	return;
 }
 

@@ -172,10 +172,17 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 			if ( ! post_type_supports( $name, 'revisions' ) ) {
 				$default = 'off';
 			}
+			/**
+			 * The label is escaped once here, as plain text: the vendored
+			 * options framework renders 'th' raw (see etc/options.php for
+			 * the same convention), and the utilization table strips the
+			 * markup back with wp_strip_all_tags() before escaping.
+			 */
+			$label   = esc_html( $post_type->label );
 			$opts[] = array(
 				'name'      => $name . '_mode',
 				'type'      => 'radio',
-				'th'        => $post_type->label,
+				'th'        => $label,
 				'default'   => $default,
 				'options'   => array(
 					'unlimited' => array(
@@ -283,7 +290,10 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 		$content .= '<tbody>';
 		foreach ( $print as $one ) {
 			$content .= '<tr>';
-			$content .= sprintf( '<td>%s</td>', $one['th'] );
+			$content .= sprintf(
+				'<td>%s</td>',
+				esc_html( wp_strip_all_tags( $one['th'] ) )
+			);
 			/**
 			 * third column: info
 			 */
@@ -314,7 +324,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 							'<td><span class="spinner" style="float: left"></span><button class="button delete" data-posttype="%s" data-nonce="%s">%s</button></td>',
 							esc_attr( $one['post_type'] ),
 							esc_attr( wp_create_nonce( $one['post_type'] ) ),
-							__( 'Delete revisions', 'simple-revision-control' )
+							esc_html__( 'Delete revisions', 'simple-revision-control' )
 						);
 					}
 					break;
@@ -349,7 +359,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 							'<td><span class="spinner" style="float: left"></span><button class="button delete" data-posttype="%s" data-nonce="%s">%s</button></td>',
 							esc_attr( $one['post_type'] ),
 							esc_attr( wp_create_nonce( $one['post_type'] ) ),
-							__( 'Delete revisions', 'simple-revision-control' )
+							esc_html__( 'Delete revisions', 'simple-revision-control' )
 						);
 					} else {
 						$content .= sprintf(
@@ -484,14 +494,17 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	}
 
 	public function action_ajax_delete_revisions() {
+		if ( ! current_user_can( $this->capability ) ) {
+			wp_send_json_error();
+		}
 		if ( ! isset( $_POST['posttype'] ) ) {
 			wp_send_json_error();
 		}
 		if ( ! isset( $_POST['_wpnonce'] ) ) {
 			wp_send_json_error();
 		}
-		$post_type = filter_input( INPUT_POST, 'posttype' );
-		if ( ! wp_verify_nonce( $_POST['_wpnonce'], $post_type ) ) {
+		$post_type = isset( $_POST['posttype'] ) ? sanitize_text_field( wp_unslash( $_POST['posttype'] ) ) : '';
+		if ( empty( $post_type ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ), $post_type ) ) {
 			wp_send_json_error();
 		}
 		global $wpdb;
@@ -507,7 +520,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 
 				$results = $wpdb->get_col( $query );
 				if ( empty( $results ) ) {
-					wp_send_json_error( __( 'Something went wrong!', 'simple-revision-control' ) );
+					wp_send_json_error( esc_html__( 'Something went wrong!', 'simple-revision-control' ) );
 				}
 				$query     = sprintf(
 					'select ID from %s where post_parent in ( %%s ) and post_type = %%%%s',
@@ -534,7 +547,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 				$query   = $wpdb->prepare( $query, $post_type, 'revision', $limit );
 				$results = $wpdb->get_col( $query );
 				if ( empty( $results ) ) {
-					wp_send_json_error( __( 'Something went wrong!', 'simple-revision-control' ) );
+					wp_send_json_error( esc_html__( 'Something went wrong!', 'simple-revision-control' ) );
 				}
 				foreach ( $results as $parent_id ) {
 					$query    = sprintf(
@@ -614,8 +627,8 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 		if ( $this->delete_revision_action_name !== $_GET['msg'] ) {
 			return;
 		}
-		$post_id = filter_input( INPUT_GET, 'post_id', FILTER_VALIDATE_INT );
-		$count   = filter_input( INPUT_GET, 'count', FILTER_VALIDATE_INT );
+		$post_id = isset( $_GET['post_id'] ) ? absint( wp_unslash( $_GET['post_id'] ) ) : 0;
+		$count   = isset( $_GET['count'] ) ? absint( wp_unslash( $_GET['count'] ) ) : 0;
 		/* translators: %1$s number of deleted revisions */
 		$message = __( 'All revisions of "%1$s" was successful deleted.', 'simple-revision-control' );
 		if ( 0 < $count ) {
@@ -627,7 +640,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 				'simple-revision-control'
 			);
 		}
-		$title = __( 'Unknown', 'simple-revision-control' );
+		$title = esc_html__( 'Unknown', 'simple-revision-control' );
 		if ( 0 < $post_id ) {
 			$title = get_the_title( $post_id );
 		}

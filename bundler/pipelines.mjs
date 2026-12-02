@@ -1,5 +1,5 @@
 /**
- * Asset pipelines — CSS (sass → minify) and JS (concat → terser).
+ * Asset pipeline — JS only (concat → terser); this plugin has no CSS sources.
  * Output paths and file names mirror the old Grunt pipeline exactly
  * (the PHP code enqueues these files — never change them).
  */
@@ -8,9 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { log } from "./consoleHelpers.mjs";
 import { config } from "./config.mjs";
 import {
-  compileSCSSEntries,
   concatFiles,
-  minifyCSS,
   minifyJS,
   writeFileAtomic,
   prettierSources,
@@ -47,40 +45,6 @@ function minBanner() {
     ` * Licensed ${config.license} */`,
     "",
   ].join("\n");
-}
-
-/**
- * Strip sourceMappingURL comments (build mode — no maps are written).
- *
- * @param {string} css CSS content.
- * @return {string}
- */
-function stripMapComments(css) {
-  return css.replace(/\/\*# sourceMappingURL=[^*]*\*\/\n?/g, "");
-}
-
-/**
- * CSS pipeline: compile SCSS entries → minify.
- * (The old Grunt pipeline had sass + cssmin; this plugin currently has no
- * SCSS sources, so this is a no-op until entries appear in assets/sass.)
- *
- * @param {object} options
- * @param {boolean} options.maps   Write source maps (dev mode).
- * @param {boolean} options.strip  Strip sourceMappingURL comments.
- */
-export async function buildCSS({ maps = false, strip = false } = {}) {
-  const compiled = await compileSCSSEntries(maps);
-  for (const outPath of compiled) {
-    if (strip) {
-      let css = await Bun.file(outPath).text();
-      css = stripMapComments(css);
-      writeFileAtomic(outPath, css);
-    }
-    const css = await Bun.file(outPath).text();
-    const min = minifyCSS(css);
-    writeFileAtomic(outPath.replace(/\.css$/, ".min.css"), minBanner() + min);
-  }
-  log(`css — ${compiled.length} SCSS entries processed`, "s");
 }
 
 /**
@@ -126,8 +90,6 @@ export async function formatSources() {
 export async function cleanCompiled() {
   await cleanGlob("assets/scripts/*.js");
   await cleanGlob("assets/scripts/*.map");
-  await cleanGlob("assets/styles/**/*.css");
-  await cleanGlob("assets/styles/**/*.map");
   await cleanGlob("languages/*.mo");
-  log("clean — built JS/CSS and languages/*.mo removed", "i");
+  log("clean — built JS and languages/*.mo removed", "i");
 }

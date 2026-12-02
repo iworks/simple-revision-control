@@ -1,10 +1,23 @@
 /**
  * Translations — wp-cli i18n make-pot / update-po / make-mo.
  * Replaces grunt-wp-i18n (makepot) and grunt-potomo.
+ *
+ * Churn guard: .pot/.po files are only written when translatable content
+ * actually changed. wp-cli stamps fresh POT-Creation-Date / PO-Revision-Date
+ * headers (and re-derives Project-Id-Version from the headers) on every run,
+ * so raw output is compared with dates, version and generator stripped —
+ * a date-only or version-only diff is discarded (the i18n no-noise rule).
  */
 
 import { dirname, join, resolve } from "node:path";
-import { existsSync, readdirSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { log } from "./consoleHelpers.mjs";
 import { config } from "./config.mjs";
 import { spawnAsync } from "./spawnAsync.mjs";
@@ -12,6 +25,24 @@ import { spawnAsync } from "./spawnAsync.mjs";
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
 const WP_CLI_URL =
   "https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar";
+
+/**
+ * Headers that change on every wp-cli run without any string change.
+ * Project-Id-Version carries the plugin version, X-Generator the wp-cli
+ * version — both are stripped so version bumps alone don't dirty the files.
+ */
+const NOISE_HEADERS =
+  /^"?(POT-Creation-Date|PO-Revision-Date|Project-Id-Version|X-Generator):.*$/gm;
+
+/**
+ * Strip churn-only headers for comparison.
+ *
+ * @param {string} content POT/PO content.
+ * @return {string} Content without noise headers.
+ */
+function stripNoise(content) {
+  return content.replace(NOISE_HEADERS, "");
+}
 
 /**
  * Make sure wp-cli.phar is available; download it when missing.
@@ -62,44 +93,79 @@ async function wpCliI18n(args, label) {
 }
 
 /**
+ * Overwrite `target` with `generated` only when translatable content
+ * (date/version-stripped) actually differs.
+ *
+ * @param {string} target    Final file path (e.g. languages/*.pot).
+ * @param {string} generated Freshly generated file path (temp location).
+ * @param {string} label     Log label.
+ * @return {boolean} True when the file was updated.
+ */
+function writeIfChanged(target, generated, label) {
+  const fresh = stripNoise(readFileSync(generated, "utf8"));
+  if (existsSync(target)) {
+    const current = stripNoise(readFileSync(target, "utf8"));
+    if (current === fresh) {
+      log(`${label} — no translatable changes, skipped`, "i");
+      rmSync(generated);
+      return false;
+    }
+  }
+  renameSync(generated, target);
+  return true;
+}
+
+/**
  * Build the .pot file and update all .po files.
  *
  * @param {boolean} makeMo Also compile .mo files (build:github).
  */
 export async function makePot(makeMo = false) {
-  const potFile = join(config.languagesDir, `${config.textdomain}.pot`);
-  const excludes =
-    "release,node_modules,.git,.opencode,bundler,tests,.sass-cache";
+  const potFile = join(root, config.languagesDir, `${config.textdomain}.pot`);
+  const tmpPot = `${potFile}.tmp`;
+  const excludes = "release,node_modules,.git,.opencode,bundler,tests";
   await wpCliI18n(
     [
       "make-pot",
       ".",
-      potFile,
+      tmpPot,
       `--exclude=${excludes}`,
       `--slug=${config.textdomain}`,
     ],
     "make-pot",
   );
+  const potChanged = writeIfChanged(potFile, tmpPot, "make-pot");
+
   const poFiles = existsSync(join(root, config.languagesDir))
     ? readdirSync(join(root, config.languagesDir)).filter((f) =>
         f.endsWith(".po"),
       )
     : [];
-  for (const po of poFiles) {
-    await wpCliI18n(
-      ["update-po", join(config.languagesDir, po)],
-      `update-po ${po}`,
-    );
+  let poChanged = 0;
+  if (potChanged && poFiles.length) {
+    for (const po of poFiles) {
+      const poPath = join(root, config.languagesDir, po);
+      const tmpPo = `${poPath}.tmp`;
+      copyFileSync(poPath, tmpPo);
+      await wpCliI18n(["update-po", poPath, tmpPo], `update-po ${po}`);
+      if (writeIfChanged(poPath, tmpPo, po)) {
+        poChanged++;
+      }
+    }
+  } else if (poFiles.length) {
+    log("update-po — .pot unchanged, .po files skipped", "i");
   }
   if (makeMo) {
-    if (poFiles.length) {
+    if (poChanged) {
       await wpCliI18n(["make-mo", config.languagesDir], "make-mo");
     } else {
-      log("make-mo — no .po files found, skipped", "w");
+      log("make-mo — no .po changes, skipped", "w");
     }
   }
-  log(
-    `i18n — ${potFile}${poFiles.length ? ` + ${poFiles.length} .po updated` : ""}${makeMo && poFiles.length ? " + .mo compiled" : ""}`,
-    "s",
-  );
+  const parts = [
+    potChanged ? potFile : null,
+    poChanged ? `${poChanged} .po updated` : null,
+    makeMo && poChanged ? ".mo compiled" : null,
+  ].filter(Boolean);
+  log(parts.length ? `i18n — ${parts.join(" + ")}` : "i18n — up to date", "s");
 }
