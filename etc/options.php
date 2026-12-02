@@ -6,6 +6,9 @@ function simple_revision_control_options() {
 
 	/**
 	 * main settings
+	 *
+	 * Options new in 2.3.0 carry a 'since' key documenting the
+	 * plugin version that introduced them.
 	 */
 	$options['index'] = array(
 		'use_tabs'        => true,
@@ -20,12 +23,12 @@ function simple_revision_control_options() {
 		'options'         => array(
 			array(
 				'type'  => 'heading',
-				'label' => esc_html__( 'Revisions', 'simple-revision-control' ),
+				'label' => esc_html__( 'Post', 'simple-revision-control' ),
 			),
 			array(
 				'name'      => 'post_mode',
 				'type'      => 'radio',
-				'th'        => esc_html__( 'Post', 'simple-revision-control' ),
+				'th'        => esc_html__( 'Mode', 'simple-revision-control' ),
 				'default'   => 'unlimited',
 				'options'   => array(
 					'unlimited' => array(
@@ -50,9 +53,30 @@ function simple_revision_control_options() {
 				'group'   => 'post_type',
 			),
 			array(
+				'name'      => 'post_age',
+				'type'      => 'select',
+				'since'     => '2.3.0',
+				'th'        => esc_html__( 'Keep revisions for', 'simple-revision-control' ),
+				'default'   => 'always',
+				'options'   => array(
+					'always' => esc_html__( 'Forever (no age limit)', 'simple-revision-control' ),
+					'7'      => esc_html__( '7 days', 'simple-revision-control' ),
+					'30'     => esc_html__( '30 days', 'simple-revision-control' ),
+					'90'     => esc_html__( '90 days', 'simple-revision-control' ),
+					'180'    => esc_html__( '180 days', 'simple-revision-control' ),
+					'365'    => esc_html__( '1 year', 'simple-revision-control' ),
+				),
+				'group'     => 'post_type_age',
+				'post_type' => 'post',
+			),
+			array(
+				'type'  => 'heading',
+				'label' => esc_html__( 'Page', 'simple-revision-control' ),
+			),
+			array(
 				'name'      => 'page_mode',
 				'type'      => 'radio',
-				'th'        => esc_html__( 'Page', 'simple-revision-control' ),
+				'th'        => esc_html__( 'Mode', 'simple-revision-control' ),
 				'default'   => 'unlimited',
 				'options'   => array(
 					'unlimited' => array(
@@ -77,13 +101,41 @@ function simple_revision_control_options() {
 				'group'   => 'post_type',
 			),
 			array(
+				'name'      => 'page_age',
+				'type'      => 'select',
+				'since'     => '2.3.0',
+				'th'        => esc_html__( 'Keep revisions for', 'simple-revision-control' ),
+				'default'   => 'always',
+				'options'   => array(
+					'always' => esc_html__( 'Forever (no age limit)', 'simple-revision-control' ),
+					'7'      => esc_html__( '7 days', 'simple-revision-control' ),
+					'30'     => esc_html__( '30 days', 'simple-revision-control' ),
+					'90'     => esc_html__( '90 days', 'simple-revision-control' ),
+					'180'    => esc_html__( '180 days', 'simple-revision-control' ),
+					'365'    => esc_html__( '1 year', 'simple-revision-control' ),
+				),
+				'group'     => 'post_type_age',
+				'post_type' => 'page',
+			),
+			array(
 				'type'  => 'heading',
 				'label' => esc_html__( 'Info & Tools', 'simple-revision-control' ),
 			),
 			array(
-				'type'   => 'special',
-				'th'     => esc_html__( 'Data', 'simple-revision-control' ),
-				'filter' => 'simple_revision_control_utilization',
+				'name'          => 'utilization',
+				'type'          => 'serialize',
+				'th'            => esc_html__( 'Data', 'simple-revision-control' ),
+				'call_user_func' => 'simple_revision_control_utilization_table',
+				'call_user_data' => array(),
+			),
+			array(
+				'name'      => 'respect_wp_post_revisions',
+				'type'      => 'checkbox',
+				'class'     => 'switch-button',
+				'since'     => '2.3.0',
+				'th'        => esc_html__( 'Respect WP_POST_REVISIONS', 'simple-revision-control' ),
+				'default'   => 0,
+				'group'     => 'misc',
 			),
 		),
 		'metaboxes'       => array(
@@ -102,6 +154,19 @@ function simple_revision_control_options() {
 		),
 	);
 	return apply_filters( 'iworks_plugin_get_options', $options, 'simple-revision-control' );
+}
+
+/**
+ * Utilization table for the Info & Tools section (serialize type).
+ *
+ * Delegates to the plugin's `simple_revision_control_utilization` filter.
+ * The framework's serialize handler captures *echoed* output
+ * (ob_start → call → ob_get_contents), so this must echo, not return.
+ *
+ * @since 2.3.0
+ */
+function simple_revision_control_utilization_table() {
+	echo apply_filters( 'simple_revision_control_utilization', '' ); // phpcs:ignore WordPress.Security.EscapeOutput
 }
 
 function simple_revision_control_options_loved_this_plugin( $iworks_iworks_seo_improvements ) {

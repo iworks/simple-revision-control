@@ -131,6 +131,12 @@ export async function makePot(makeMo = false) {
       tmpPot,
       `--exclude=${excludes}`,
       `--slug=${config.textdomain}`,
+      // The vendored iWorks submodules (options framework, rate notice)
+      // use IWORKS_*_TEXTDOMAIN constants as their text domain, which
+      // wp-cli cannot match by slug — it would silently drop those
+      // strings and the .po translations for them. Grunt's makepot
+      // (type: wp-plugin) included them; --ignore-domain keeps parity.
+      "--ignore-domain",
     ],
     "make-pot",
   );
@@ -141,13 +147,28 @@ export async function makePot(makeMo = false) {
         f.endsWith(".po"),
       )
     : [];
+  /**
+   * Only pl_PL is maintained in-repo by the author (the only language
+   * whose proposals they can verify). Other .po files (e.g. sv_SE) are
+   * left untouched: update-po would mechanically rewrite them (new
+   * empty entries, reordered references), which nobody here can review.
+   * They still ship as-is and get compiled to .mo on build:github.
+   */
+  const authorLanguages = ["pl_PL"];
   let poChanged = 0;
-  if (potChanged && poFiles.length) {
+  if (potChanged) {
     for (const po of poFiles) {
+      const locale = po.replace(/\.po$/, "");
+      if (!authorLanguages.includes(locale)) {
+        continue;
+      }
       const poPath = join(root, config.languagesDir, po);
       const tmpPo = `${poPath}.tmp`;
+      // update-po's <source> is the POT (what to merge in) and
+      // <destination> is the PO file to update in place. Copy the
+      // PO to the tmp path and update it there, then write-if-changed.
       copyFileSync(poPath, tmpPo);
-      await wpCliI18n(["update-po", poPath, tmpPo], `update-po ${po}`);
+      await wpCliI18n(["update-po", potFile, tmpPo], `update-po ${po}`);
       if (writeIfChanged(poPath, tmpPo, po)) {
         poChanged++;
       }

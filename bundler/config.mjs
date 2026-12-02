@@ -147,6 +147,10 @@ export function copyRules(flavor) {
     { glob: "**/Gruntfile.js", include: false },
     { glob: "bun.lock", include: false },
     { glob: "bun.lockb", include: false },
+    // Stray root-level translations artifact (stale GlotPress pl_PL export,
+    // untracked). WordPress loads languages/*.mo, never a root messages.mo.
+    { glob: "messages.mo", include: false },
+    { glob: "messages.po", include: false },
     { glob: "bunfig.toml", include: false },
     { glob: "wp-cli.phar", include: false },
     { glob: "plugin-check.log", include: false },

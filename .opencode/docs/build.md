@@ -49,7 +49,7 @@ Copyright (c) {year}\n * Licensed {license} */`; minified JS uses the same
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `bun run dev`             | Watcher: `assets/scripts/src/admin/**` → prettier + JS pipeline (200 ms debounce); no ZIP, no i18n                                         |
 | `bun run compile`         | One-shot JS compile (old `grunt` default task)                                                                                             |
-| `bun run build`           | Both flavors back-to-back: github + wporg                                                                                                  |
+| `bun run build`           | Both flavors back-to-back: github + wporg; PHPUnit gates once, up front (not per flavor)                                                   |
 | `bun run build:wporg`     | Production → `release/wporg/{name}.zip` (no PCP — run `bun run plugin-check` separately)                                                   |
 | `bun run build:github`    | Production + `.mo` → `release/github/{name}.zip`                                                                                           |
 | `bun run plugin-check`    | Plugin Check (PCP) on the built wporg release → full report saved to `plugin-check.log`                                                    |
@@ -61,6 +61,8 @@ Copyright (c) {year}\n * Licensed {license} */`; minified JS uses the same
 ## Build pipeline (`build:*`, 6–7 steps)
 
 1. **test** — Linux only: PHPUnit gates the build (see Tests below);
+   `bun run build` runs the gate once before both flavors, then calls each
+   flavor with tests skipped;
 2. **clean** — remove built JS (`assets/scripts/*.js`, `*.map`),
    `languages/*.mo`;
 3. **prettier** — format sources in place (`assets/scripts/src/**/*.js`,
@@ -127,6 +129,8 @@ The version lives **only** in `package.json`.
 - **GitHub** (`build:github`) → `release/github/{version}/{name}/`.
   Base excludes plus `readme.txt`; asset sources and `.po` **are** included,
   `.mo` compiled by `make-mo`. Pairs with the GitHub self-updater class.
+  A stray untracked root-level `messages.mo` (old GlotPress export) is
+  excluded from staging and safe to delete — WordPress never loads it.
 - Copy rules are ordered and evaluated **first match wins** (grunt semantics) —
   the catch-all `**/*` include must stay last (`bundler/config.mjs`).
 - A missing main plugin file logs a warning; staging proceeds.

@@ -28,8 +28,10 @@ plugin-check.log
 
 # i18n
 languages/*.mo
+messages.mo
 
 # tests
 tests/php/.phpunit.result.cache
 vendor/
 composer.lock
+.playwright-mcp/

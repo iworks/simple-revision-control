@@ -26,30 +26,68 @@ required once from `simple-revision-control.php` (guarded by
 
 - `__construct()` — resolves `$file` (plugin main file path via nested
   `dirname()`), sets `$this->plugin_file`, registers hooks:
-  - `admin_notices` → `action_maybe_show_notice_after_delete_revisions()`
-    (feedback after bulk/AJAX revision deletion);
-  - `init` (PHP_INT_MAX) → `change_post_type_revision_support()` — applies the
-    per-post-type revision configuration from options;
-  - `wp_ajax_simple_revision_control_delete_revisions` →
-    `action_ajax_delete_revisions()` (nonce'd per-post revision deletion);
-  - `handle_bulk_actions-edit-post` → `filter_delete_revisions()` — bulk
-    "delete revisions" action on the post list table;
-  - `post_row_actions` (PHP_INT_MAX) → `filter_maybe_add_post_row_actions()` —
-    per-post "delete revisions" link when revisions exist;
-  - `wp_revisions_to_keep` (PHP_INT_MAX) → `wp_revisions_to_keep()` — enforces
-    the per-post-type limit (-1 unlimited, 0 none, N custom);
-  - `iworks_plugin_get_options` → `filter_add_post_types_options()` — injects
-    per-post-type revision settings into the iworks options page
-    (selects: unlimited / none / custom number);
-  - `simple_revision_control_utilization` → `filter_get_utilization()` —
-    DB utilization report (revision counts per post type) shown on the
-    options page;
-  - `iworks_rate_notice_logo_style` → `filter_plugin_logo()` — plugin logo in
-    the rate-me notice.
+    - `admin_notices` → `action_maybe_show_notice_after_delete_revisions()`
+      (feedback after bulk/AJAX revision deletion);
+    - `init` (PHP_INT_MAX) → `change_post_type_revision_support()` — applies the
+      per-post-type revision configuration from options;
+    - `wp_ajax_simple_revision_control_delete_revisions` →
+      `action_ajax_delete_revisions()` (nonce'd per-post revision deletion);
+    - `handle_bulk_actions-edit-post` → `filter_delete_revisions()` — bulk
+      "delete revisions" action on the post list table;
+    - `post_row_actions` (PHP_INT_MAX) → `filter_maybe_add_post_row_actions()` —
+      per-post "delete revisions" link when revisions exist;
+    - `wp_revisions_to_keep` (PHP_INT_MAX) → `wp_revisions_to_keep()` — enforces
+      the per-post-type limit (-1 unlimited, 0 none, N custom). In `unlimited`
+      mode: forces -1, unless the `respect_wp_post_revisions` option is on,
+      in which case core's value (computed from the `WP_POST_REVISIONS`
+      constant in wp-config.php) flows through untouched;
+    - `iworks_plugin_get_options` → `filter_add_post_types_options()` — injects
+      per-custom-post-type settings into the iworks options page, grouped by
+      post type: a `heading` with the post-type label followed by its rows
+      (Mode radio / number / age select); post and page do the same statically
+      in `etc/options.php`. When `WP_POST_REVISIONS` actually limits
+      revisions (false, 0, or N — core defines it as true when wp-config.php
+      does not set it, so a plain defined() check is meaningless), a notice
+      shows right after the page title (before the tabs) via
+      `action_show_wp_post_revisions_notice()` on the
+      `iworks/options/show_page/form/before` hook: it reports the constant's
+      value and whether the plugin respects it (toggle on — constant wins,
+      plugin's number settings not applied) or overrides it (toggle off).
+      Reads the toggle via `get_option()` directly — calling
+      `$this->options->get_option()` here would recurse (default-value
+      computation re-applies this filter). The toggle itself is removed
+      from the Info & Tools tab when the constant is not limiting
+      (not defined, or core default true) — it would have no effect;
+    - `simple_revision_control_utilization` → `filter_get_utilization()` —
+      DB utilization report (revision counts per post type) shown on the
+      options page;
+    - `iworks_rate_notice_logo_style` → `filter_plugin_logo()` — plugin logo in
+      the rate-me notice.
+    - `simple_revision_control_delete_old_revisions` (cron) →
+      `action_cron_delete_old_revisions()` — daily cleanup of revisions older
+      than the configured age limit (see below).
 - Assets: enqueues `simple-revision-control-admin` on its admin page —
   `assets/scripts/admin.js` (`.min.js` in production; unminified with
   `filemtime()` version under `WP_DEBUG`).
 - Settings link on the Plugins screen (`plugin_action_links_…`).
+
+### Revision age limit (2.3.0)
+
+Second dimension of revision control: "keep revisions for N days" per post
+type. Options `post_age` / `page_age` (group `post_type_age`, plus
+`{cpt}_age` for custom post types injected by `filter_add_post_types_options()`),
+select values `always` (default, no cleanup) / 7 / 30 / 90 / 180 / 365.
+
+- `schedule_age_cron()` (called from `admin_init()`) — schedules the daily
+  `simple_revision_control_delete_old_revisions` cron when any post type has a
+  numeric limit, unschedules when none does.
+- `get_age_limits()` — returns `{post_type: days}` for active limits only.
+- `action_cron_delete_old_revisions()` — per limited post type, one prepared
+  `select ID … where post_type = 'revision' and post_date_gmt < %s` query,
+  then per ID: passes through the `iworks/simple-revision-control/delete`
+  filter and matches the parent post's type before `wp_delete_post()`.
+  Runs without a logged-in user — authorization comes from the stored
+  configuration (limits exist), not `current_user_can()` (cron-security rule).
 
 ## GitHub self-updater (class-simple-revision-control-github.php)
 

@@ -59,7 +59,7 @@ You can set up a number of revisions by post type. Setting in `wp-config.php` fi
 
 == Changelog ==
 
-= 2.2.6 (2026-12-02) =
+= 2.3.0 (2026-12-02) =
 * The build system has been migrated from Grunt to Bun.
 * The "Tested up to" value has been updated to WordPress 7.1.
 * Security hardening: added a capability check to the AJAX revisions-deletion handler and an ABSPATH guard in `etc/options.php`.
@@ -68,6 +68,12 @@ You can set up a number of revisions by post type. Setting in `wp-config.php` fi
 * Removed the unused CSS build step — the plugin ships no SCSS/CSS sources.
 * Renamed the bootstrap globals/function (`simple_revision_control_load()`, `simple_revision_control_get_options()`) to comply with the WordPress prefix conventions (Plugin Check warnings).
 * The GitHub release ZIP now always contains compiled `.mo` translation files.
+* New: revision age limit — per post type you can now choose to keep revisions only for a limited time (7/30/90/180/365 days). Expired revisions are removed by a daily background task.
+* New: "Respect WP_POST_REVISIONS" option (Info & Tools) — when enabled, post types in "Unlimited revisions" mode use the `WP_POST_REVISIONS` value from `wp-config.php` instead of forcing unlimited. Default: off (plugin overrides the constant, as before).
+* New: notice on the settings page when the `WP_POST_REVISIONS` constant actually limits revisions — it shows the current value, whether the plugin respects or overrides it, and marks the "settings not available" state as an error when the constant is `false`.
+* The utilization table (Info & Tools) now always shows all three columns — empty Info/Actions cells display "—".
+* The options page is now grouped by post type, with CPT sections listed before the "Info & Tools" tab (now the last tab).
+* Per-post-type "Mode" and "number of revisions" settings are disabled on the options page while "Respect WP_POST_REVISIONS" is on.
 
 = 2.2.5 - 2026-07-17 =
 * **Dependencies**: Updated the [iWorks Options](https://github.com/iworks/wordpress-options-class) module to version 3.1.1 and the [iWorks Rate](https://github.com/iworks/iworks-rate) module to version 2.3.2.

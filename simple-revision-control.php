@@ -49,7 +49,7 @@ define( 'SIMPLE_REVISION_CONTROL_PREFIX', 'simple_revision_control_' );
  * Wrapped in a function so the bootstrap never leaks unprefixed
  * variables into the global scope (Plugin Check: PrefixAllGlobals).
  *
- * @since 2.2.6
+ * @since 2.3.0
  */
 function simple_revision_control_load() {
 	$base = dirname( __FILE__ );
@@ -82,10 +82,11 @@ function simple_revision_control_load() {
 simple_revision_control_load();
 
 /**
- * load options
+ * Load options
  *
- * since 2.6.8
+ * @since 2.6.8
  *
+ * @return iworks_options The shared options instance.
  */
 function simple_revision_control_get_options() {
 	global $simple_revision_control_options;

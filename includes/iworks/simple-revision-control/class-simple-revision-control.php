@@ -65,9 +65,14 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 		add_filter( 'post_row_actions', array( $this, 'filter_maybe_add_post_row_actions' ), PHP_INT_MAX, 2 );
 		add_filter( 'wp_revisions_to_keep', array( $this, 'wp_revisions_to_keep' ), PHP_INT_MAX, 2 );
 		/**
+		 * Cron: delete revisions older than the configured age.
+		 */
+		add_action( 'simple_revision_control_delete_old_revisions', array( $this, 'action_cron_delete_old_revisions' ) );
+		/**
 		 * Plugin Hooks
 		 */
 		add_filter( 'iworks_plugin_get_options', array( $this, 'filter_add_post_types_options' ), 10, 2 );
+		add_action( 'iworks/options/show_page/form/before', array( $this, 'action_show_wp_post_revisions_notice' ), 10, 1 );
 		add_filter( 'simple_revision_control_utilization', array( $this, 'filter_get_utilization' ) );
 		/**
 		 * iWorks Rate Class
@@ -106,6 +111,16 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	public function wp_revisions_to_keep( $num, $post ) {
 		switch ( $this->options->get_option( $post->post_type . '_mode' ) ) {
 			case 'unlimited':
+				/**
+				 * Default: the plugin wins over a restrictive
+				 * WP_POST_REVISIONS constant. When the user asks to
+				 * respect the constant, let core's value flow through.
+				 * A 0 arriving here means core already decided (post
+				 * type does not support revisions) and must be kept.
+				 */
+				if ( $this->options->get_option( 'respect_wp_post_revisions' ) || 0 === $num ) {
+					return $num;
+				}
 				return -1;
 			case 'custom':
 				return $this->options->get_option( $post->post_type );
@@ -118,6 +133,81 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	public function admin_init() {
 		$this->options->options_init();
 		add_filter( 'plugin_action_links_' . $this->plugin_file, array( $this, 'add_settings_link' ) );
+		$this->schedule_age_cron();
+	}
+
+	/**
+	 * Schedule the daily old-revisions cleanup when any post type has an
+	 * age limit; unschedule when none does.
+	 *
+	 * @since 2.3.0
+	 */
+	private function schedule_age_cron() {
+		$hook = 'simple_revision_control_delete_old_revisions';
+		if ( $this->get_age_limits() ) {
+			if ( ! wp_next_scheduled( $hook ) ) {
+				wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', $hook );
+			}
+		} elseif ( wp_next_scheduled( $hook ) ) {
+			wp_unschedule_event( wp_next_scheduled( $hook ), $hook );
+		}
+	}
+
+	/**
+	 * Get per-post-type age limits (in days) that are active.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @return array {post_type: days} Only post types with a numeric limit.
+	 */
+	private function get_age_limits() {
+		$limits = array();
+		$config = $this->options->get_options_by_group( 'post_type_age' );
+		foreach ( $config as $one ) {
+			$days = $this->options->get_option( $one['name'] );
+			if ( ! is_numeric( $days ) || 1 > intval( $days ) ) {
+				continue;
+			}
+			$limits[ $one['post_type'] ] = intval( $days );
+		}
+		return $limits;
+	}
+
+	/**
+	 * Daily cron: delete revisions older than the configured age.
+	 *
+	 * Runs without a logged-in user: authorization comes from the stored
+	 * configuration itself (limits exist), not from current_user_can().
+	 * Only post types with an active limit are processed, and every
+	 * deletion goes through the same filter as the manual handlers.
+	 *
+	 * @since 2.3.0
+	 */
+	public function action_cron_delete_old_revisions() {
+		global $wpdb;
+		$limits = $this->get_age_limits();
+		if ( empty( $limits ) ) {
+			return;
+		}
+		foreach ( $limits as $post_type => $days ) {
+			$cutoff  = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+			$query   = sprintf(
+				'select ID from %s where post_type = %%s and post_date_gmt < %%s',
+				$wpdb->posts
+			);
+			$query   = $wpdb->prepare( $query, 'revision', $cutoff );
+			$results = $wpdb->get_col( $query );
+			foreach ( $results as $ID ) {
+				if ( ! apply_filters( 'iworks/simple-revision-control/delete', 'revision' === get_post_type( $ID ), $ID ) ) {
+					continue;
+				}
+				$parent_type = get_post_type( wp_get_post_parent_id( $ID ) );
+				if ( $post_type !== $parent_type ) {
+					continue;
+				}
+				wp_delete_post( $ID, true );
+			}
+		}
 	}
 
 	/**
@@ -125,7 +215,8 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	 *
 	 * @since 2.1.2
 	 *
-	 * @param array  $actions     An array of plugin action links.
+	 * @param array $actions An array of plugin action links.
+	 * @return array Filtered action links.
 	 */
 	public function add_settings_link( $actions ) {
 		$page      = $this->options->get_pagehook();
@@ -141,6 +232,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	 *
 	 * @param string $logo Logo, can be empty.
 	 * @param object $plugin Plugin basic data.
+	 * @return string The plugin logo URL or the passed logo.
 	 */
 	public function filter_plugin_logo( $logo, $plugin ) {
 		if ( is_object( $plugin ) ) {
@@ -155,9 +247,120 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	/**
 	 * Filter options for custom added post types
 	 */
+	/**
+	 * Notice right after the options page title (before the tabs) when
+	 * WP_POST_REVISIONS is defined in wp-config.php: explain what it is
+	 * set to and whether the plugin respects or overrides it.
+	 *
+	 * Fired on `iworks/options/show_page/form/before`.
+	 *
+	 * @since 2.3.0
+	 *
+	 * @param string $option_name Options group name.
+	 */
+	public function action_show_wp_post_revisions_notice( $option_name ) {
+		/**
+		 * Core defines WP_POST_REVISIONS as true when wp-config.php does
+		 * not set it, so a plain defined() check is meaningless. Show the
+		 * notice only when the constant actually limits something
+		 * (false, 0, or N) — that is the only case worth reporting.
+		 */
+		if ( ! preg_match( '/(index)?$/', (string) $option_name ) || ! defined( 'WP_POST_REVISIONS' ) || true === WP_POST_REVISIONS ) {
+			return;
+		}
+		$constant = false === WP_POST_REVISIONS
+			? __( 'false — revisions are disabled site-wide', 'simple-revision-control' )
+			: sprintf(
+				/* translators: %d: value of the WP_POST_REVISIONS constant */
+				__( 'limited to %d revisions', 'simple-revision-control' ),
+				(int) WP_POST_REVISIONS
+			);
+		if ( get_option( 'simple_revision_control_respect_wp_post_revisions', 0 ) ) {
+			$message = sprintf(
+				/* translators: %s: current value of the WP_POST_REVISIONS constant */
+				__(
+					'The WP_POST_REVISIONS constant is defined in wp-config.php (currently %s). The "Respect WP_POST_REVISIONS" option <strong>is enabled</strong>, so this value is used and the plugin\'s revision number settings are not applied.',
+					'simple-revision-control'
+				),
+				$constant
+			);
+		} else {
+			$message = sprintf(
+				/* translators: %s: current value of the WP_POST_REVISIONS constant */
+				__(
+					'The WP_POST_REVISIONS constant is defined in wp-config.php (currently %s), and the "Respect WP_POST_REVISIONS" option <strong>is disabled</strong>, so the plugin overrides this setting — the plugin\'s revision settings apply instead.',
+					'simple-revision-control'
+				),
+				$constant
+			);
+		}
+		/**
+		 * false means revisions are off site-wide: every per-post-type
+		 * setting is ignored — surface that as an error notice.
+		 */
+		if ( false === WP_POST_REVISIONS && get_option( 'simple_revision_control_respect_wp_post_revisions', 0 ) ) {
+			$message .= ' ' . __(
+				'Settings of post types revisions is not available.',
+				'simple-revision-control'
+			);
+		}
+		printf(
+			'<div class="notice notice-%s inline" style="margin:10px 0 0"><p>%s</p></div>',
+			( false === WP_POST_REVISIONS && get_option( 'simple_revision_control_respect_wp_post_revisions', 0 ) )
+				? 'error'
+				: ( get_option( 'simple_revision_control_respect_wp_post_revisions', 0 ) ? 'warning' : 'success' ),
+			wp_kses_post( $message )
+		);
+	}
+
 	public function filter_add_post_types_options( $options, $plugin ) {
 		if ( 'simple-revision-control' !== $plugin ) {
 			return $options;
+		}
+		/**
+		 * Dynamic description for the WP_POST_REVISIONS respect toggle:
+		 * report the actual constant value from wp-config.php. When the
+		 * constant is not limiting (not defined, or core's default true),
+		 * the toggle is pointless — remove it entirely.
+		 */
+		foreach ( $options['index']['options'] as $index => $option ) {
+			if ( ! isset( $option['name'] ) || 'respect_wp_post_revisions' !== $option['name'] ) {
+				continue;
+			}
+			if ( defined( 'WP_POST_REVISIONS' ) && true !== WP_POST_REVISIONS ) {
+				$constant = false === WP_POST_REVISIONS
+					? __( 'false — revisions are disabled site-wide', 'simple-revision-control' )
+					: sprintf(
+						/* translators: %d: value of the WP_POST_REVISIONS constant */
+						__( 'limited to %d revisions', 'simple-revision-control' ),
+						(int) WP_POST_REVISIONS
+					);
+				$options['index']['options'][ $index ]['description'] = sprintf(
+					/* translators: %s: current value of the WP_POST_REVISIONS constant */
+					__( 'Defined in wp-config.php, currently %s. When enabled, post types in "Unlimited revisions" mode use this value instead of unlimited.', 'simple-revision-control' ),
+					$constant
+				);
+				/**
+				 * Pass the constant's nature to the admin script:
+				 * a number makes the per-post-type "Mode" and "number of
+				 * revisions" settings meaningless, and false disables
+				 * revisions site-wide, ignoring all of them (mode, number
+				 * and age). options.js disables the inputs accordingly
+				 * while the toggle is on.
+				 */
+				if ( is_numeric( WP_POST_REVISIONS ) ) {
+					$options['index']['options'][ $index ]['data'] = array(
+						'limit' => (int) WP_POST_REVISIONS,
+					);
+				} elseif ( false === WP_POST_REVISIONS ) {
+					$options['index']['options'][ $index ]['data'] = array(
+						'limit' => 'false',
+					);
+				}
+			} else {
+				unset( $options['index']['options'][ $index ] );
+			}
+			break;
 		}
 		$custom_post_types = get_post_types( array( '_builtin' => false ), 'object' );
 		if ( empty( $custom_post_types ) ) {
@@ -180,9 +383,13 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 			 */
 			$label   = esc_html( $post_type->label );
 			$opts[] = array(
+				'type'  => 'heading',
+				'label' => $label,
+			);
+			$opts[] = array(
 				'name'      => $name . '_mode',
 				'type'      => 'radio',
-				'th'        => $label,
+				'th'        => esc_html__( 'Mode', 'simple-revision-control' ),
 				'default'   => $default,
 				'options'   => array(
 					'unlimited' => array(
@@ -207,17 +414,49 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 				'description' => $post_type->description,
 				'group'       => 'post_type',
 			);
+			$opts[] = array(
+				'name'      => $name . '_age',
+				'type'      => 'select',
+				'th'        => esc_html__( 'Keep revisions for', 'simple-revision-control' ),
+				'default'   => 'always',
+				'options'   => array(
+					'always' => __( 'Forever (no age limit)', 'simple-revision-control' ),
+					'7'      => __( '7 days', 'simple-revision-control' ),
+					'30'     => __( '30 days', 'simple-revision-control' ),
+					'90'     => __( '90 days', 'simple-revision-control' ),
+					'180'    => __( '180 days', 'simple-revision-control' ),
+					'365'    => __( '1 year', 'simple-revision-control' ),
+				),
+				'group'     => 'post_type_age',
+				'post_type' => $name,
+			);
 		}
 		if ( empty( $opts ) ) {
 			return $options;
 		}
-		$o = array_chunk( $options['index']['options'], 5 );
-		$n = array_shift( $o );
-		$n = array_merge( $n, $opts );
-		while ( $x = array_shift( $o ) ) {
-			$n = array_merge( $n, $x );
+		/**
+		 * Append the custom post type options after the built-in ones,
+		 * keeping the trailing "Info & Tools" section as the last tab.
+		 * (Positional splicing — the old array_chunk(…, 5) — broke
+		 * whenever the built-in layout changed, leaving a heading with
+		 * an empty section.)
+		 */
+		$insert_at = count( $options['index']['options'] );
+		foreach ( $options['index']['options'] as $index => $option ) {
+			if (
+				isset( $option['type'], $option['label'] )
+				&& 'heading' === $option['type']
+				&& esc_html__( 'Info & Tools', 'simple-revision-control' ) === $option['label']
+			) {
+				$insert_at = $index;
+				break;
+			}
 		}
-		$options['index']['options'] = $n;
+		$options['index']['options'] = array_merge(
+			array_slice( $options['index']['options'], 0, $insert_at ),
+			$opts,
+			array_slice( $options['index']['options'], $insert_at )
+		);
 		return $options;
 	}
 
@@ -225,6 +464,9 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	 * helper to build SQL query
 	 *
 	 * @since 2.1.0
+	 *
+	 * @param mixed $a Ignored value passed by array_map().
+	 * @return string The SQL placeholder.
 	 */
 	private function filter_get_utilization_helper_array_map( $a ) {
 		return '%d';
@@ -234,6 +476,8 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	 * get utlization data
 	 *
 	 * @since 2.1.0
+	 *
+	 * @return string The utilization table HTML.
 	 */
 	public function filter_get_utilization() {
 		$post_types = $this->options->get_options_by_group( 'post_type_mode' );
@@ -290,9 +534,14 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 		$content .= '<tbody>';
 		foreach ( $print as $one ) {
 			$content .= '<tr>';
+			$post_type_object = get_post_type_object( $one['post_type'] );
 			$content .= sprintf(
 				'<td>%s</td>',
-				esc_html( wp_strip_all_tags( $one['th'] ) )
+				esc_html(
+					$post_type_object && isset( $post_type_object->labels->name )
+						? $post_type_object->labels->name
+						: wp_strip_all_tags( $one['post_type'] )
+				)
 			);
 			/**
 			 * third column: info
@@ -301,7 +550,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 				case 'off':
 					if ( 0 === $one['extend'] ) {
 						$content .= sprintf(
-							'<td colspan="2">%s</td>',
+							'<td>%s</td><td>&mdash;</td>',
 							esc_html__( 'This post type does not supports revisions.', 'simple-revision-control' )
 						);
 					} else {
@@ -363,7 +612,7 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 						);
 					} else {
 						$content .= sprintf(
-							'<td colspan="2">%s</td>',
+							'<td>%s</td><td>&mdash;</td>',
 							esc_html(
 								sprintf(
 									/* translators: %1$s number of revisions */
@@ -381,9 +630,12 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 					break;
 				case 'unlimited':
 					$content .= sprintf(
-						'<td colspan="2">%s</td>',
+						'<td>%s</td><td>&mdash;</td>',
 						esc_html__( 'There is no limit for this post type.', 'simple-revision-control' )
 					);
+					break;
+				default:
+					$content .= '<td>&mdash;</td><td>&mdash;</td>';
 					break;
 			}
 			/**
@@ -455,6 +707,10 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	 * add row action to remove unwanted revisions
 	 *
 	 * @since 2.1.0
+	 *
+	 * @param array   $actions An array of plugin action links.
+	 * @param WP_Post $post    The current post.
+	 * @return array Filtered actions.
 	 */
 	public function filter_maybe_add_post_row_actions( $actions, $post ) {
 		global $wpdb;
@@ -571,6 +827,11 @@ class iWorks_Simple_Revision_Control extends iWorks_Simple_Revision_Control_Base
 	 * Delete revisions when it is needed!
 	 *
 	 * @since 2.1.0
+	 *
+	 * @param string $sendback The redirect URL.
+	 * @param string $doaction The current bulk action.
+	 * @param array  $post_ids The post IDs the action applies to.
+	 * @return string The filtered redirect URL.
 	 */
 	public function filter_delete_revisions( $sendback, $doaction, $post_ids ) {
 		if ( $this->delete_revision_action_name !== $doaction ) {

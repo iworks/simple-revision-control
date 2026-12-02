@@ -18,6 +18,8 @@
 
 define( 'WPINC', 'wp-includes' );
 define( 'ABSPATH', dirname( __DIR__, 2 ) . '/' );
+define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
 
 // --- Request superglobals ----------------------------------------------------
 
@@ -31,6 +33,10 @@ $wp_actions     = array();
 $wp_filters     = array();
 $wpdb           = null;
 $wp_deleted_ids = array();
+$wp_cron        = array();
+$wp_post_types_by_id = array();
+$wp_post_parents     = array();
+$wp_post_type_objects = array();
 
 // --- Hooks -------------------------------------------------------------------
 
@@ -78,6 +84,18 @@ function delete_option( $name ) {
 	return true;
 }
 function register_setting( $group, $name, $args = array() ) {
+}
+
+function wp_list_pluck( $list, $field ) {
+	$out = array();
+	foreach ( $list as $key => $item ) {
+		$value = is_object( $item ) ? ( $item->$field ?? null ) : ( $item[ $field ] ?? null );
+		if ( null === $value ) {
+			continue;
+		}
+		$out[ $key ] = $value;
+	}
+	return $out;
 }
 
 // --- Capabilities ------------------------------------------------------------
@@ -136,6 +154,9 @@ function wp_strip_all_tags( $string, $remove_breaks = false ) {
 	}
 	return trim( $string );
 }
+function wp_kses_post( $string ) {
+	return $string;
+}
 function absint( $value ) {
 	return abs( (int) $value );
 }
@@ -183,13 +204,42 @@ function wp_delete_post( $id, $force = false ) {
 	return true;
 }
 function get_post_type( $post ) {
+	if ( is_numeric( $post ) ) {
+		global $wp_post_types_by_id;
+		return isset( $wp_post_types_by_id[ $post ] ) ? $wp_post_types_by_id[ $post ] : false;
+	}
 	return false;
+}
+function wp_get_post_parent_id( $post ) {
+	global $wp_post_parents;
+	return isset( $wp_post_parents[ $post ] ) ? $wp_post_parents[ $post ] : false;
+}
+function wp_next_scheduled( $hook ) {
+	global $wp_cron;
+	return isset( $wp_cron[ $hook ] ) ? $wp_cron[ $hook ] : false;
+}
+function wp_schedule_event( $timestamp, $recurrence, $hook ) {
+	global $wp_cron;
+	$wp_cron[ $hook ] = $timestamp;
+	return true;
+}
+function wp_unschedule_event( $timestamp, $hook ) {
+	global $wp_cron;
+	unset( $wp_cron[ $hook ] );
+	return true;
+}
+function wp_get_post_revisions( $post_id, $args = null ) {
+	return array();
 }
 function post_type_supports( $name, $feature ) {
 	return true;
 }
 function get_post_types( $args = array(), $output = 'names' ) {
 	return array();
+}
+function get_post_type_object( $name ) {
+	global $wp_post_type_objects;
+	return isset( $wp_post_type_objects[ $name ] ) ? $wp_post_type_objects[ $name ] : null;
 }
 
 // --- $wpdb stub -----------------------------------------------------------------
@@ -203,6 +253,7 @@ class WPDB_Security_Test_Stub {
 	public $posts         = 'wp_posts';
 	public $calls         = array();
 	public $prepared_args = array();
+	public $get_col_queue = array();
 
 	public function prepare( $query, ...$args ) {
 		$this->calls[]         = 'prepare';
@@ -211,7 +262,7 @@ class WPDB_Security_Test_Stub {
 	}
 	public function get_col( $query ) {
 		$this->calls[] = 'get_col';
-		return array();
+		return array_shift( $this->get_col_queue ) ?? array();
 	}
 	public function get_results( $query, $mode = null ) {
 		$this->calls[] = 'get_results';
@@ -259,6 +310,19 @@ class iworks_options {
 	}
 	public function get_pagehook() {
 		return 'simple-revision-control';
+	}
+	public function get_options_by_group( $group ) {
+		$opts = array();
+		foreach ( simple_revision_control_options()['index']['options'] ?? array() as $one ) {
+			if ( ! isset( $one['name'], $one['type'] ) ) {
+				continue;
+			}
+			if ( ! isset( $one['group'] ) || $group !== $one['group'] ) {
+				continue;
+			}
+			$opts[] = $one;
+		}
+		return $opts;
 	}
 }
 

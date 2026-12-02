@@ -59,15 +59,18 @@ async function compileAssets({ format = false } = {}) {
  * Production build for one flavor.
  *
  * @param {string} flavor "wporg" or "github".
+ * @param {boolean} runTests Gate the build on PHPUnit first. The combined
+ *   `build` mode runs both flavors — tests then execute once up front, not
+ *   per flavor (pass false for subsequent flavors).
  */
-async function build(flavor) {
+async function build(flavor, runTests = true) {
   const start = Date.now();
   try {
-    const steps = 7;
+    const steps = runTests ? 7 : 6;
     const bar = new ProgressBar(steps);
     // bun-compile-tests rule: tests are the FIRST build task on Linux and
     // gate the build — a red suite aborts before any compiling/packaging.
-    if (process.platform === "linux") {
+    if (runTests && process.platform === "linux") {
       bar.tick("test");
       const code = await test(true);
       if (code !== 0) {
@@ -289,8 +292,16 @@ const modes = {
   compile: () =>
     executionTime("compile", () => compileAssets({ format: false })),
   build: async () => {
-    await build("github");
-    await build("wporg");
+    // bun-compile-tests rule: gate the whole build once, before any flavor.
+    if (process.platform === "linux") {
+      const code = await test(true);
+      if (code !== 0) {
+        log("BUILD FAILED (tests)", "e");
+        process.exit(code);
+      }
+    }
+    await build("github", false);
+    await build("wporg", false);
   },
   "build:wporg": () => build("wporg"),
   "build:github": () => build("github"),
